@@ -1,0 +1,301 @@
+// Prisma Schema for PropertyPath
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  password          String
+  firstName         String
+  lastName          String
+  phone             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  emailVerified     Boolean  @default(false)
+  
+  // Investment Profile
+  householdIncome   Float?
+  monthlyInvestment Float?
+  riskTolerance     String?  // low, medium, high
+  
+  // Relations
+  properties        Property[]
+  documents         Document[]
+  professionalConnections ProfessionalConnection[]
+  messages          Message[]
+  transactions      Transaction[]
+  goals             InvestmentGoal[]
+  
+  @@index([email])
+}
+
+model Property {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Property Details
+  address         String
+  suburb          String
+  state           String
+  postcode        String
+  propertyType    String   // house, unit, townhouse, land
+  
+  // Financial Details
+  purchasePrice   Float
+  purchaseDate    DateTime
+  currentValue    Float
+  loanAmount      Float
+  interestRate    Float
+  
+  // Rental Information
+  weeklyRent      Float?
+  tenantName      String?
+  leaseEnd        DateTime?
+  
+  // Costs
+  councilRates    Float?
+  waterRates      Float?
+  landTax         Float?
+  insurance       Float?
+  strataFees      Float?
+  managementFees  Float?
+  
+  // Metadata
+  strategy        String?  // growth, yield, hybrid
+  status          String   @default("active") // active, sold, under-contract
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  // Relations
+  documents       Document[]
+  expenses        PropertyExpense[]
+  
+  @@index([userId])
+  @@index([suburb, state])
+}
+
+model PropertyExpense {
+  id          String   @id @default(uuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  
+  date        DateTime
+  category    String   // maintenance, repair, upgrade, other
+  description String
+  amount      Float
+  receipt     String?  // URL to receipt document
+  
+  createdAt   DateTime @default(now())
+  
+  @@index([propertyId, date])
+}
+
+model Professional {
+  id              String   @id @default(uuid())
+  email           String   @unique
+  password        String
+  firstName       String
+  lastName        String
+  businessName    String?
+  
+  // Professional Details
+  role            String   // mortgage-broker, accountant, buyers-agent, property-manager, inspector, conveyancer
+  licenseNumber   String?
+  abn             String?
+  
+  // Profile
+  bio             String?
+  specialties     String[] // Array of specialty tags
+  location        String
+  state           String
+  
+  // Ratings
+  averageRating   Float    @default(0)
+  totalReviews    Int      @default(0)
+  
+  // Verification
+  verified        Boolean  @default(false)
+  verifiedAt      DateTime?
+  
+  // Metadata
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  // Relations
+  connections     ProfessionalConnection[]
+  messages        Message[]
+  reviews         Review[]
+  
+  @@index([role, location])
+  @@index([verified])
+}
+
+model ProfessionalConnection {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  
+  status          String   @default("pending") // pending, accepted, rejected
+  message         String?
+  sharedDocuments String[] // Array of document IDs
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@unique([userId, professionalId])
+  @@index([userId])
+  @@index([professionalId])
+}
+
+model Review {
+  id              String   @id @default(uuid())
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  userId          String
+  
+  rating          Int      // 1-5
+  title           String
+  comment         String
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([professionalId])
+}
+
+model Document {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId  String?
+  property    Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  
+  filename    String
+  originalName String
+  mimeType    String
+  size        Int
+  url         String   // S3 URL
+  
+  category    String   // contract, loan, tax, inspection, insurance, other
+  tags        String[]
+  
+  sharedWith  String[] // Array of professional IDs
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([propertyId])
+  @@index([category])
+}
+
+model Message {
+  id              String   @id @default(uuid())
+  senderId        String
+  senderType      String   // user, professional
+  receiverId      String
+  receiverType    String   // user, professional
+  
+  user            User?    @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  professional    Professional? @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  
+  content         String
+  read            Boolean  @default(false)
+  readAt          DateTime?
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([senderId, receiverId])
+  @@index([createdAt])
+}
+
+model Transaction {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type            String   // subscription, professional-fee, data-access
+  amount          Float
+  currency        String   @default("AUD")
+  
+  stripePaymentId String?
+  status          String   // pending, completed, failed, refunded
+  
+  description     String?
+  metadata        Json?
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([userId])
+  @@index([status])
+}
+
+model InvestmentGoal {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  targetValue     Float?
+  targetIncome    Float?
+  targetProperties Int?
+  targetDate      DateTime?
+  
+  currentProgress Float    @default(0)
+  status          String   @default("active") // active, completed, abandoned
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([userId])
+}
+
+model MarketData {
+  id              String   @id @default(uuid())
+  suburb          String
+  state           String
+  postcode        String
+  
+  // Market Indicators
+  medianPrice     Float?
+  medianRent      Float?
+  rentalYield     Float?
+  growthRate5yr   Float?
+  growthRate1yr   Float?
+  vacancyRate     Float?
+  daysOnMarket    Int?
+  populationGrowth Float?
+  
+  // Metadata
+  dataSource      String   // domain, corelogic, etc
+  lastUpdated     DateTime @default(now())
+  
+  @@unique([suburb, state, postcode])
+  @@index([suburb, state])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  userId      String?
+  action      String
+  resource    String
+  resourceId  String?
+  details     Json?
+  ipAddress   String?
+  
+  createdAt   DateTime @default(now())
+  
+  @@index([userId])
+  @@index([createdAt])
+}
